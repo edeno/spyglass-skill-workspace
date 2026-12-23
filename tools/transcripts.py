@@ -50,10 +50,14 @@ TRACKED_SCRIPT_ROLES = {
     "_index.py": "maintainer",
 }
 
-# The skill repo's evals/ folder holds the grading rubrics. It sits outside
-# skills/spyglass/, so a run that reads it needs its own pattern. The lookbehind
-# keeps other folders whose names end in "evals" from matching.
-_SKILL_REPO_EVALS = re.compile(r"(?:spyglass-skill/|(?<![\w./-])(?:\./)?)evals/")
+# The skill repo's evals/, tests/ and docs/ hold the grading rubrics or describe
+# them. They sit outside skills/spyglass/, so a run that reads them needs its own
+# pattern. A relative path counts only for evals/, because other repos have tests/
+# and docs/ too. The lookbehind keeps folders whose names end in "evals" out.
+_SKILL_REPO_EVALS = re.compile(
+    r"spyglass-skill/(?:[^\s\"']*/)?(?:evals|tests|docs)\b"
+    r"|(?<![\w./-])(?:\.{1,2}/)*evals/"
+)
 
 
 def _touches_skill(text: str) -> bool:
@@ -174,9 +178,8 @@ def parse_transcripts(
                     if "/spyglass/src/" in cmd and "skills/spyglass/" not in cmd:
                         rec["spyglass_src_reads"] += 1
                 elif name in ("Glob", "LS", "Grep"):
-                    target = (
-                        inp.get("pattern") or inp.get("path") or ""
-                    )
+                    # A Grep call has both; the folder searched is in "path".
+                    target = f"{inp.get('path') or ''} {inp.get('pattern') or ''}"
                     if _touches_skill(target):
                         rec["skill_dir_touches"] += 1
                     if "/spyglass/src/" in target and "skills/spyglass/" not in target:
@@ -255,7 +258,7 @@ def write_transcript_stats(
         },
         "baseline_skill_contamination": {
             "n_runs": len(bs_skill_contaminated),
-            "note": "n without_skill transcripts that touched any path under skills/spyglass/ or the skill repo's evals/ (Read, Bash, Glob, or LS). Despite the dispatch prompt forbidding this, some baseline runs accessed the skill bundle.",
+            "note": "n without_skill transcripts that touched any path under skills/spyglass/ or the skill repo's evals/, tests/ or docs/ (Read, Bash, Glob, Grep, or LS). Despite the dispatch prompt forbidding this, some baseline runs accessed the skill bundle.",
         },
         "skill_md_activation": {
             "with_skill_unique_evals_opening": len(ws_evals_opened_skill_md),
