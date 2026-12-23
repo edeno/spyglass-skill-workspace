@@ -131,7 +131,8 @@ def main() -> None:
                 },
             ]
         }
-        write_json(skill / "skills/spyglass/evals/evals.json", drifted_evals)
+        write_json(skill / "evals/evals.json", drifted_evals)
+        (skill / "skills/spyglass").mkdir(parents=True)
         (skill / "skills/spyglass/SKILL.md").write_text("smoke\n")
 
         bench = {
@@ -216,6 +217,15 @@ def main() -> None:
         snapshot = run / "transcripts_snapshot"
         snapshot.mkdir(parents=True)
         (snapshot / "agent-ws.jsonl").write_text(json.dumps(transcript) + "\n")
+        # A baseline run that reads the rubrics, which sit outside skills/spyglass/.
+        rubric_read = {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {"file_path": str(skill / "evals/evals.json")},
+        }
+        (snapshot / "agent-bs.jsonl").write_text(
+            json.dumps({"message": {"content": [rubric_read]}}) + "\n"
+        )
 
         subprocess.run(
             [
@@ -277,6 +287,10 @@ def main() -> None:
             raise AssertionError(f"bad extra-token delta: {cumulative['delta']}")
         if cumulative["combined"]["tokens_total"] != 1600:
             raise AssertionError(f"bad combined-token total: {cumulative['combined']}")
+
+        stats = json.loads((out / "data/transcript_stats.json").read_text())
+        if stats["baseline_skill_contamination"]["n_runs"] != 1:
+            raise AssertionError("baseline run that read the rubrics was not flagged")
 
         with (out / "data/reference_expected_by_eval.csv").open(newline="") as f:
             rows = list(csv.DictReader(f))

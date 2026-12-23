@@ -50,6 +50,17 @@ TRACKED_SCRIPT_ROLES = {
     "_index.py": "maintainer",
 }
 
+# The skill repo's evals/ folder holds the grading rubrics. It sits outside
+# skills/spyglass/, so a run that reads it needs its own pattern. The lookbehind
+# keeps other folders whose names end in "evals" from matching.
+_SKILL_REPO_EVALS = re.compile(r"(?:spyglass-skill/|(?<![\w./-])(?:\./)?)evals/")
+
+
+def _touches_skill(text: str) -> bool:
+    """Return True if a path or command reaches the skill bundle or its rubrics."""
+    return "skills/spyglass/" in text or bool(_SKILL_REPO_EVALS.search(text))
+
+
 def build_agent_to_run() -> dict[str, tuple[int, int, str]]:
     """Read every iteration-N/.agent_map.json and return agent_id -> (batch, eval_id, cond).
 
@@ -141,7 +152,7 @@ def parse_transcripts(
                         fname = path.rsplit("/", 1)[-1]
                         if fname in TRACKED_SCRIPTS:
                             rec["script_source_reads"][fname] += 1
-                    if "skills/spyglass/" in path:
+                    if _touches_skill(path):
                         rec["skill_dir_touches"] += 1
                     # Heuristic for "agent read upstream Spyglass source" — used
                     # to distinguish parametric-memory baseline from source-assisted
@@ -155,7 +166,7 @@ def parse_transcripts(
                     for s in TRACKED_SCRIPTS:
                         if _is_script_execution(cmd, s):
                             rec["script_executions"][s] += 1
-                    if "skills/spyglass/" in cmd:
+                    if _touches_skill(cmd):
                         rec["skill_dir_touches"] += 1
                     # Source-assistance via cat/head/grep/etc. — round-c hand-audit
                     # found ~9 baseline runs using Bash to inspect Spyglass source
@@ -166,7 +177,7 @@ def parse_transcripts(
                     target = (
                         inp.get("pattern") or inp.get("path") or ""
                     )
-                    if "skills/spyglass/" in target:
+                    if _touches_skill(target):
                         rec["skill_dir_touches"] += 1
                     if "/spyglass/src/" in target and "skills/spyglass/" not in target:
                         rec["spyglass_src_reads"] += 1
@@ -244,7 +255,7 @@ def write_transcript_stats(
         },
         "baseline_skill_contamination": {
             "n_runs": len(bs_skill_contaminated),
-            "note": "n without_skill transcripts that touched any path under skills/spyglass/ (Read, Bash, Glob, or LS). Despite the dispatch prompt forbidding this, some baseline runs accessed the skill bundle.",
+            "note": "n without_skill transcripts that touched any path under skills/spyglass/ or the skill repo's evals/ (Read, Bash, Glob, or LS). Despite the dispatch prompt forbidding this, some baseline runs accessed the skill bundle.",
         },
         "skill_md_activation": {
             "with_skill_unique_evals_opening": len(ws_evals_opened_skill_md),

@@ -18,7 +18,7 @@ You're a new user. Pick what you want to do:
 
 **Annotate failure modes by hand.** [`failure_taxonomy.csv`](runs/round-c-2026-04-28/summary/data/failure_taxonomy.csv) is auto-generated as a stub with one row per ws-failed eval. Fill in the `failure_type` column (suggested values: `wrong_factual`, `omitted_step`, `over_skeptical`, `wrong_tool`, `right_ref_no_verify`, `rubric_friction`, `eval_issue`) and re-run `make_plots.py` — `appendix_failure_taxonomy_placeholder.png` will render the distribution. Existing annotations are preserved across re-runs.
 
-**Annotate expected references per eval.** Add an `expected_refs` block per eval in `skills/spyglass/evals/evals.json`:
+**Annotate expected references per eval.** Add an `expected_refs` block per eval in `evals/evals.json`:
 
 ```json
 {"id": 100, "expected_refs": {"required": ["decoding_pipeline.md"], "optional": ["common_tables.md"], "distractor": ["spyglassmixin_methods.md"]}}
@@ -68,7 +68,7 @@ when browsing the generated files directly.
 Terms used throughout SUMMARY.md / BATCHES.md / findings.md:
 
 - **with_skill / ws** vs **without_skill / bs (baseline)** — the two conditions each eval is dispatched under.
-- **eval** — a single prompt + grading rubric in `skills/spyglass/evals/evals.json`.
+- **eval** — a single prompt + grading rubric in `evals/evals.json`.
 - **batch / iteration** — a stratified group of evals dispatched together (round-C had 7 batches of ~14-30 evals each).
 - **expectation** — one rubric criterion that an eval's response must satisfy. Each eval has 5-15 expectations.
 - **behavioral check** — an LLM-judge expectation (vs an exact-substring expectation).
@@ -121,7 +121,7 @@ runs/
 
 ## Sibling-clone convention
 
-The analysis scripts read metadata from the **spyglass-skill** repo (`skills/spyglass/evals/evals.json` for category breakdowns; the encoded skill-repo path is used to auto-detect the live session's `tasks/` directory). The default convention is that this repo and `spyglass-skill` are cloned as siblings:
+The analysis scripts read metadata from the **spyglass-skill** repo (`evals/evals.json` for category breakdowns; the encoded skill-repo path is used to auto-detect the live session's `tasks/` directory). The default convention is that this repo and `spyglass-skill` are cloned as siblings:
 
 ```
 ~/Documents/GitHub/
@@ -252,7 +252,7 @@ For reproducibility, copy the current eval catalog into the run before the first
 analysis pass:
 
 ```bash
-cp ../spyglass-skill/skills/spyglass/evals/evals.json runs/<run-id>/evals_snapshot.json
+cp ../spyglass-skill/evals/evals.json runs/<run-id>/evals_snapshot.json
 uv run python3 tools/make_plots.py --run runs/<run-id>/
 ```
 
@@ -279,7 +279,7 @@ End-to-end flow for each new sweep:
 
 0. **Pre-flight: dispatch a context probe** (cheap insurance, ~30s, ~$0.01). Before launching the full sweep, dispatch one no-op subagent that asks *"what's in your initial context?"* — list any auto-loaded files (CLAUDE.md, MEMORY.md, project memory) and cross-reference against the sweep's contamination model. Round-d's probe surfaced that `MEMORY.md` auto-loads in subagents and contains references to "graded eval sweeps" — meta-context that biases bs answers. The fix landed in `dispatch_prompts.md` as the auto-memory prohibition; without the probe, the contamination would have silently muddied 32 dispatches. Run this probe whenever the dispatch templates change OR auto-memory contents shift.
 
-1. **Dispatch.** Create `runs/<run-id>/iteration-N/` and dispatch the eval subagents from a Claude Code session rooted at the `spyglass-skill` repo (orchestrator-side; the canonical prompt templates live in `skills/spyglass/evals/dispatch_prompts.md`). Each batch produces:
+1. **Dispatch.** Create `runs/<run-id>/iteration-N/` and dispatch the eval subagents from a Claude Code session rooted at the `spyglass-skill` repo (orchestrator-side; the canonical prompt templates live in `evals/dispatch_prompts.md`). Each batch produces:
    - `iteration-N/eval-NNN-<name>/{with_skill,without_skill}/{eval_metadata.json,grading.json,timing.json,outputs/response.md}`
    - `iteration-N/.agent_map.json` (orchestrator-written: agent_id → eval-dir/condition)
    - `iteration-N/benchmark.json` (per-batch aggregated stats)
@@ -314,13 +314,13 @@ End-to-end flow for each new sweep:
 
 After every graded sweep, before authoring `findings.md` or claiming any headline, work through this checklist on each `iteration-N/eval-NNN-*/<condition>/grading.json`:
 
-1. **Read every grader's `eval_feedback.suggestions` block.** Graders flag rubric-friction unsolicited; the suggestions are the load-bearing signal. Cross-reference against [skills/spyglass/evals/README.md § Anti-patterns to avoid in eval authoring](https://github.com/edeno/spyglass-skill/blob/master/skills/spyglass/evals/README.md) for the canonical shapes.
+1. **Read every grader's `eval_feedback.suggestions` block.** Graders flag rubric-friction unsolicited; the suggestions are the load-bearing signal. Cross-reference against [evals/README.md § Common faults](https://github.com/edeno/spyglass-skill/blob/master/evals/README.md) for the canonical shapes.
 2. **Identify the three known rubric-friction shapes** (each documented in evals/README.md):
    - Literal reference-filename substrings (`required_substrings: ["destructive_operations.md"]`) — fail responses that correctly applied the pattern without typing the filename.
    - Compound assertions bundling unrelated content (one `behavioral_checks` string asking for two independent claims joined by `and`) — half-credit responses lose the whole point and the signal becomes noisy.
    - Forbidden-substrings firing on legitimate disambiguation mentions (`forbidden_substrings: ["SpikeSortingV1"]` fires on responses that mention the trap pedagogically).
-3. **Apply targeted rubric corrections** by editing `skills/spyglass/evals/evals.json`. Remove brittle substrings, split compound assertions, replace forbidden-substring + content-recommendation hybrids with recommend-vs-show behavioral checks.
-4. **Regenerate derived expectations**: `python3 skills/spyglass/evals/scripts/flatten_expectations.py`. The skill-side validator (`./skills/spyglass/scripts/validate_all.sh`) gates on `flatten_expectations.py --check`.
+3. **Apply targeted rubric corrections** by editing `evals/evals.json`. Remove brittle substrings, split compound assertions, replace forbidden-substring + content-recommendation hybrids with recommend-vs-show behavioral checks.
+4. **Regenerate derived expectations**: `python3 evals/scripts/flatten_expectations.py`. The skill-side validator (`./scripts/validate_all.sh`) gates on `flatten_expectations.py --check`.
 5. **Document the post-run corrections** in this run's `findings.md` as an explicit "Post-run rubric corrections" section. Each correction names the eval, the friction pattern it retired, and the substantive content the response delivered (rubric-friction ≠ content failure; the writeup should make this distinction explicit).
 6. **Headline numbers stay measured against the OLD rubric.** The corrections take effect on the *next* sweep. The current sweep's `findings.md` should note: *"Re-grading the existing N responses against the corrected rubric would likely raise ws scores on evals X / Y / Z."*
 7. **Don't apply rubric corrections that change what the eval tests** — only retire shapes that produce false negatives. If a substring requirement is a real test (the eval IS asking for that exact identifier), keep it. If a compound is genuinely conjunctive (the eval requires BOTH halves to be valid), keep it.
