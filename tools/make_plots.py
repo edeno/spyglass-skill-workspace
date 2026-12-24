@@ -135,7 +135,7 @@ def configure_skill_root(skill_root: Path | None = None) -> None:
             EVALS_PATH = _UNCONFIGURED
             return
         raise
-    EVALS_PATH = repo / "skills" / "spyglass" / "evals" / "evals.json"
+    EVALS_PATH = repo / "evals" / "evals.json"
 
 
 def parse_args() -> argparse.Namespace:

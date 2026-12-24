@@ -73,6 +73,37 @@ def make_grading(eval_dir: Path, cond: str, passed: bool) -> None:
     out.write_text("smoke\n")
 
 
+def check_touches_skill() -> None:
+    """Paths and commands that reach the skill or its rubrics, and some that don't."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from transcripts import _touches_skill
+
+    reaches = [
+        "/x/spyglass-skill/skills/spyglass/SKILL.md",
+        "/x/spyglass-skill/skills/spyglass/evals/evals.json",  # before the move
+        "/x/spyglass-skill/evals/evals.json",
+        "ls /x/spyglass-skill/evals",
+        "cd /x/spyglass-skill/evals && cat evals.json",
+        'grep -rn foo "/x/spyglass-skill/evals"',
+        "/x/spyglass-skill/tests/test_validator_regressions.py",
+        "/x/spyglass-skill/docs/plans/README.md",
+        "cat ../evals/evals.json",
+        "cd /x/spyglass-skill && cat evals/evals.json",
+    ]
+    others = [
+        "/x/spyglass-eval/data/evals.json",
+        "/x/spyglass-skill-workspace/runs/r/iteration-1/response.md",
+        "/x/other/evals/a.json",
+        "ls my_evals/",
+        "/x/spyglass/src/spyglass/common/common_lab.py",
+        "/x/spyglass/tests/conftest.py",
+    ]
+    wrong = [p for p in reaches if not _touches_skill(p)]
+    wrong += [p for p in others if _touches_skill(p)]
+    if wrong:
+        raise AssertionError(f"_touches_skill is wrong for: {wrong}")
+
+
 def main() -> None:
     """Build synthetic runs and verify the summary and comparison CLIs."""
 
@@ -131,7 +162,8 @@ def main() -> None:
                 },
             ]
         }
-        write_json(skill / "skills/spyglass/evals/evals.json", drifted_evals)
+        write_json(skill / "evals/evals.json", drifted_evals)
+        (skill / "skills/spyglass").mkdir(parents=True)
         (skill / "skills/spyglass/SKILL.md").write_text("smoke\n")
 
         bench = {
@@ -216,6 +248,15 @@ def main() -> None:
         snapshot = run / "transcripts_snapshot"
         snapshot.mkdir(parents=True)
         (snapshot / "agent-ws.jsonl").write_text(json.dumps(transcript) + "\n")
+        # A baseline run that reads the rubrics, which sit outside skills/spyglass/.
+        rubric_read = {
+            "type": "tool_use",
+            "name": "Read",
+            "input": {"file_path": str(skill / "evals/evals.json")},
+        }
+        (snapshot / "agent-bs.jsonl").write_text(
+            json.dumps({"message": {"content": [rubric_read]}}) + "\n"
+        )
 
         subprocess.run(
             [
@@ -277,6 +318,10 @@ def main() -> None:
             raise AssertionError(f"bad extra-token delta: {cumulative['delta']}")
         if cumulative["combined"]["tokens_total"] != 1600:
             raise AssertionError(f"bad combined-token total: {cumulative['combined']}")
+
+        stats = json.loads((out / "data/transcript_stats.json").read_text())
+        if stats["baseline_skill_contamination"]["n_runs"] != 1:
+            raise AssertionError("baseline run that read the rubrics was not flagged")
 
         with (out / "data/reference_expected_by_eval.csv").open(newline="") as f:
             rows = list(csv.DictReader(f))
@@ -1514,4 +1559,5 @@ def _smoke_compare_runs(base: Path) -> None:
 
 
 if __name__ == "__main__":
+    check_touches_skill()
     main()
